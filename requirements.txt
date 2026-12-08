@@ -1,0 +1,8 @@
+pandas
+scikit-learn
+lightgbm
+sqlalchemy
+psycopg[binary]
+python-dotenv
+fastapi
+uvicorn[standard]

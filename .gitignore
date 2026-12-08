@@ -1,0 +1,18 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Secrets and local config
+.env
+
+# Data (Olist CSVs are downloaded, never committed)
+data/raw/*
+!data/raw/.gitkeep
+
+# ML artifacts
+mlruns/
+models/
+
+# macOS
+.DS_Store
