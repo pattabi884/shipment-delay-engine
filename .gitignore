@@ -16,3 +16,6 @@ models/
 
 # macOS
 .DS_Store
+
+# Personal study notes (not part of the portfolio)
+notes/
