@@ -27,3 +27,21 @@ One short entry per decision: what we chose, why, and what it costs. Newest at t
 - **Options:** count past orders by purchase time · count past orders by delivery time (outcome known before this checkout) · for a seller with no history: 0 · NULL · the overall average
 - **Chose:** count only orders delivered before this order's checkout; a seller with no history gets NULL, not 0, because 0 would claim "has history, never late". Add `seller_past_orders` (how many past orders the rate is based on) so the model can tell a 0% from 1 order apart from a 0% from 200 orders.
 - **Cost:** new sellers carry no signal in the rate. Orders still in transit at checkout are ignored even if they had already missed their promise (possible refinement in R2).
+
+## 006: Build the feature table with SQL files + one Python script (2026-12-16)
+- **Options:** everything in one big SQL view · everything in pandas · hybrid: heavy set logic in SQL files, a Python script (`build_features.py`) runs them, does the light transforms and saves the final table
+- **Chose:** hybrid. Each tool does what it's good at, and no work is done twice just to practise a language. The same script becomes the "refresh features" job in R3.
+- **Cost:** feature logic lives in two places (SQL + Python), so the script must stay the single entry point. In R1, `/predict` looks up precomputed features for existing orders; live feature computation comes in R5.
+
+## 007: Orders with several sellers use the riskiest seller's history (2026-12-23)
+- **Context:** ~1,300 orders have items from 2+ sellers, but the model needs one seller-history value per order. Olist records one delivery date per order, so the order is only delivered when its last parcel arrives.
+- **Options:** average the sellers' late rates · take the highest (MAX) · use only the first seller
+- **Chose:** `MAX(seller_late_rate)`. Averaging hides the risky seller: 2% and 30% average to 16%, but the 30% seller is the one most likely to make the order late. `seller_past_orders` is the count of the seller whose rate was picked, so the row reads "30% based on 15 orders". Add `n_sellers_without_history`, because SQL's MAX skips NULLs and would otherwise hide that one seller is brand new.
+- **Cost:** MAX favours sellers with very few past orders (1 late out of 1 = 100% wins every time). The count column lets the model discount those for now. Affects only ~1.3% of orders.
+- **Follow-ups (R2):** smoothing: pull small-sample late rates toward the overall rate (6.77%) until there's enough evidence. Also a baseline rate for sellers with no history, worked out from how new sellers have actually performed, instead of leaving it NULL.
+
+## 008: `shipping_limit_date` is not a feature in R1 (2026-12-23)
+- **Context:** the seller's deadline to hand the parcel to the courier could be a strong feature, but only if it's known at checkout (the prediction moment).
+- **Evidence:** 112,508 of 112,635 items have the deadline at or after payment approval. Approval comes ~10.6 h after checkout on average (deadline is 159.5 h after purchase vs 148.9 h after approval). Days from approval to deadline cluster tightly: 6 days for 44,705 items, and 4–7 days for ~76% of items. That looks like a formula, approval + the seller's handling days, so the deadline most likely doesn't exist yet at checkout.
+- **Chose:** leave out `shipping_limit_date` and `seller_handover_days` in R1. Olist only gives the final snapshot of each row, so we can't prove exactly when the value was written; when in doubt, leave it out.
+- **Cost:** we may lose a useful pressure signal. Safe replacement idea (R2): a seller's typical handling days and past deadline-miss rate, computed only from orders whose handover was known before this checkout (same rule as 005). If it's ever added back, train with and without it (an ablation) and treat a suspiciously big jump as a leak.
